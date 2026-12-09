@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cyber Arena - ศึกหลบสกิลสวนกลับ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      user-select: none;
+    }
+
+    body {
+      background-color: #0b0e17;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .header h1 {
+      font-size: 1.6rem;
+      color: #00f2fe;
+      text-shadow: 0 0 12px rgba(0, 242, 254, 0.6);
+      letter-spacing: 1px;
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 16px;
+      font-size: 0.9rem;
+      color: #a0aec0;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .key-badge {
+      background: #1a202c;
+      border: 1px solid #4a5568;
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: #00f2fe;
+      font-weight: bold;
+    }
+
+    .game-wrapper {
+      position: relative;
+      width: 800px;
+      max-width: 95vw;
+      aspect-ratio: 4 / 3;
+      border: 2px solid #2d3748;
+      border-radius: 12px;
+      box-shadow: 0 0 30px rgba(0, 242, 254, 0.15);
+      overflow: hidden;
+      background: #111625;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 14, 23, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h2 {
+      font-size: 2.2rem;
+      margin-bottom: 10px;
+      color: #00f2fe;
+    }
+
+    .overlay p {
+      font-size: 1.05rem;
+      color: #cbd5e0;
+      margin-bottom: 20px;
+      max-width: 500px;
+      line-height: 1.6;
+    }
+
+    .score-summary {
+      font-size: 1.3rem;
+      color: #f6e05e;
+      margin-bottom: 20px;
+      font-weight: bold;
+    }
+
+    button.btn-start {
+      background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+      color: #0b0e17;
+      border: none;
+      padding: 12px 32px;
+      font-size: 1.15rem;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 0 15px rgba(0, 242, 254, 0.5);
+    }
+
+    button.btn-start:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 25px rgba(0, 242, 254, 0.8);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>CYBER ARENA : ศึกหลบสกิลสวนกลับ</h1>
+  </div>
+
+  <div class="controls-bar">
+    <span><span class="key-badge">W A S D</span> / <span class="key-badge">ลูกศร</span> เดินหลบ</span>
+    <span><span class="key-badge">คลิกซ้าย</span> ยิงสวนกลับ</span>
+    <span><span class="key-badge">Spacebar</span> พุ่งหลบ (อมตะชั่วคราว)</span>
+    <span><span class="key-badge">E</span> / <span class="key-badge">คลิกขวา</span> ท่าไม้ตายลำแสง</span>
+  </div>
+
+  <div class="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <!-- หน้าจอเริ่มเกม -->
+    <div id="startScreen" class="overlay">
+      <h2>พร้อมลงสนามประลอง</h2>
+      <p>
+        คอยสังเกต <b>พื้นที่เตือนสีแดง</b> ของบอสแล้วเดินหลบให้พ้น<br>
+        ใช้จังหวะคูลดาวน์ยิงสวนกลับและปล่อยท่าไม้ตายเพื่อโค่นบอสแต่ละระดับ!
+      </p>
+      <button class="btn-start" onclick="startGame()">เริ่มเกม</button>
+    </div>
+
+    <!-- หน้าจอจบเกม -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <h2 style="color: #fc8181;">พ่ายแพ้ในสนามประลอง!</h2>
+      <div class="score-summary" id="finalScoreText">คะแนนที่ได้: 0</div>
+      <button class="btn-start" onclick="startGame()">เล่นอีกครั้ง</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScoreText = document.getElementById('finalScoreText');
+
+    // สถานะเกม
+    let isRunning = false;
+    let lastTime = 0;
+    let score = 0;
+    let highScore = Number(localStorage.getItem('cyberArenaHighScore') || 0);
+    let screenShake = 0;
+
+    // การควบคุม
+    const keys = {};
+    const mouse = { x: 400, y: 300, down: false };
+
+    // ผู้เล่น
+    const player = {
+      x: 400,
+      y: 460,
+      radius: 15,
+      speed: 260,
+      hp: 100,
+      maxHp: 100,
+      shootTimer: 0,
+      shootCooldown: 0.2,
+      dashTimer: 0,
+      dashCooldown: 2.2,
+      invulnTimer: 0,
+      ultTimer: 0,
+      ultCooldown: 6.0
+    };
+
+    // บอส
+    const boss = {
+      x: 400,
+      y: 140,
+      radius: 34,
+      level: 1,
+      hp: 300,
+      maxHp: 300,
+      attackTimer: 1.2,
+      moveAngle: 0
+    };
+
+    // อาเรย์เก็บวัตถุในฉาก
+    let playerBullets = [];
+    let enemyBullets = [];
+    let warningZones = [];
+    let warningLasers = [];
+    let activeBeams = [];
+    let particles = [];
+    let dashTrails = [];
+
+    // ดักจับคีย์บอร์ดและเมาส์
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space' && isRunning) {
+        e.preventDefault();
+        tryDash();
+      }
+      if (e.code === 'KeyE' && isRunning) {
+        tryUltimate();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      mouse.x = (e.clientX - rect.left) * scaleX;
+      mouse.y = (e.clientY - rect.top) * scaleY;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!isRunning) return;
+      if (e.button === 0) mouse.down = true;
+      if (e.button === 2) tryUltimate();
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouse.down = false;
+    });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // เริ่มเกมใหม่
+    function startGame() {
+      score = 0;
+      screenShake = 0;
+
+      player.x = 400;
+      player.y = 460;
+      player.hp = 100;
+      player.shootTimer = 0;
+      player.dashTimer = 0;
+      player.invulnTimer = 0;
+      player.ultTimer = 0;
+
+      boss.level = 1;
+      boss.maxHp = 300;
+      boss.hp = 300;
+      boss.x = 400;
+      boss.y = 140;
+      boss.attackTimer = 1.0;
+
+      playerBullets = [];
+      enemyBullets = [];
+      warningZones = [];
+      warningLasers = [];
+      activeBeams = [];
+      particles = [];
+      dashTrails = [];
+
+      startScreen.classList.add('hidden');
+      gameOverScreen.classList.add('hidden');
+
+      isRunning = true;
+      lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // จบเกม
+    function endGame() {
+      isRunning = false;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('cyberArenaHighScore', highScore);
+      }
+      finalScoreText.innerText = `คะแนนที่ได้: ${Math.floor(score)}  |  สถิติสูงสุด: ${Math.floor(highScore)}`;
+      gameOverScreen.classList.remove('hidden');
+    }
+
+    // สร้างเอฟเฟกต์อนุภาค
+    function spawnParticles(x, y, color, count, speed = 180) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = (0.3 + Math.random() * 0.7) * speed;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          color,
+          size: 2 + Math.random() * 3
+        });
+      }
+    }
+
+    // สกิลพุ่งหลบ (Flicker)
+    function tryDash() {
+      if (player.dashTimer > 0) return;
+
+      let dx = 0;
+      let dy = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+      if (dx === 0 && dy === 0) {
+        const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        dx = Math.cos(angle);
+        dy = Math.sin(angle);
+      } else {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+      }
+
+      const dashDist = 115;
+      const steps = 5;
+      for (let i = 0; i < steps; i++) {
+        dashTrails.push({
+          x: player.x + dx * (dashDist * (i / steps)),
+          y: player.y + dy * (dashDist * (i / steps)),
+          life: 0.25
+        });
+      }
+
+      player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x + dx * dashDist));
+      player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y + dy * dashDist));
+      player.dashTimer = player.dashCooldown;
+      player.invulnTimer = 0.3; // อมตะ 0.3 วินาทีขณะพุ่ง
+      spawnParticles(player.x, player.y, '#00f2fe', 12, 150);
+    }
+
+    // สกิลท่าไม้ตายลำแสง (Ultimate)
+    function tryUltimate() {
+      if (player.ultTimer > 0) return;
+
+      player.ultTimer = player.ultCooldown;
+      const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      const endX = player.x + Math.cos(angle) * 1000;
+      const endY = player.y + Math.sin(angle) * 1000;
+
+      activeBeams.push({
+        x1: player.x,
+        y1: player.y,
+        x2: endX,
+        y2: endY,
+        life: 0.25,
+        isPlayer: true
+      });
+
+      screenShake = 8;
+      spawnParticles(player.x, player.y, '#63b3ed', 18, 220);
+
+      // เช็กว่าโดนบอสไหม
+      if (lineCircleIntersect(player.x, player.y, endX, endY, boss.x, boss.y, boss.radius + 14)) {
+        damageBoss(85);
+      }
+
+      // ลบกระสุนบอสที่ขวางทางลำแสง
+      enemyBullets = enemyBullets.filter(
+        (b) => !lineCircleIntersect(player.x, player.y, endX, endY, b.x, b.y, b.radius + 16)
+      );
+    }
+
+    // ยิงกระสุนปกติ
+    function shootNormal() {
+      if (player.shootTimer > 0) return;
+      player.shootTimer = player.shootCooldown;
+
+      const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      playerBullets.push({
+        x: player.x + Math.cos(angle) * 18,
+        y: player.y + Math.sin(angle) * 18,
+        vx: Math.cos(angle) * 560,
+        vy: Math.sin(angle) * 560,
+        radius: 5
+      });
+    }
+
+    // สร้างความเสียหายให้บอส
+    function damageBoss(amount) {
+      boss.hp -= amount;
+      score += amount;
+      spawnParticles(boss.x, boss.y, '#f6ad55', 8, 160);
+
+      if (boss.hp <= 0) {
+        // เลื่อนระดับบอส
+        boss.level += 1;
+        boss.maxHp = 300 + (boss.level - 1) * 120;
+        boss.hp = boss.maxHp;
+        score += 500;
+        player.hp = Math.min(player.maxHp, player.hp + 25); // ฟื้นฟูเลือดผู้เล่น
+        screenShake = 14;
+        spawnParticles(boss.x, boss.y, '#fc8181', 40, 300);
+      }
+    }
+
+    // สร้างความเสียหายให้ผู้เล่น
+    function damagePlayer(amount) {
+      if (player.invulnTimer > 0) return;
+      player.hp -= amount;
+      player.invulnTimer = 0.65;
+      screenShake = 10;
+      spawnParticles(player.x, player.y, '#fc8181', 16, 200);
+
+      if (player.hp <= 0) {
+        player.hp = 0;
+        endGame();
+      }
+    }
+
+    // รูปแบบการโจมตีของบอส
+    function bossCastSkill() {
+      const pattern = Math.floor(Math.random() * 3);
+
+      if (pattern === 0) {
+        // รูปแบบ 1: วงเวทระเบิด (AoE Circle)
+        const count = Math.min(5, 2 + Math.floor(boss.level * 0.7));
+        for (let i = 0; i < count; i++) {
+          const offsetX = (Math.random() - 0.5) * 180;
+          const offsetY = (Math.random() - 0.5) * 180;
+          const targetX = Math.max(60, Math.min(canvas.width - 60, player.x + offsetX));
+          const targetY = Math.max(60, Math.min(canvas.height - 60, player.y + offsetY));
+
+          warningZones.push({
+            x: targetX,
+            y: targetY,
+            radius: 62,
+            timer: 0,
+            duration: Math.max(0.75, 1.15 - boss.level * 0.04)
+          });
+        }
+      } else if (pattern === 1) {
+        // รูปแบบ 2: ลำแสงกวาด (Laser Warning)
+        const lines = boss.level >= 3 ? 2 : 1;
+        for (let i = 0; i < lines; i++) {
+          const angle = Math.atan2(player.y - boss.y, player.x - boss.x) + (i === 1 ? 0.35 : 0);
+          warningLasers.push({
+            x1: boss.x,
+            y1: boss.y,
+            x2: boss.x + Math.cos(angle) * 1000,
+            y2: boss.y + Math.sin(angle) * 1000,
+            timer: 0,
+            duration: Math.max(0.7, 1.0 - boss.level * 0.03)
+          });
+        }
+      } else {
+        // รูปแบบ 3: กระสุนวงแหวนกระจาย (Bullet Nova)
+        const bulletsCount = Math.min(20, 10 + boss.level * 2);
+        const baseAngle = Math.random() * Math.PI * 2;
+        const speed = 190 + boss.level * 15;
+
+        for (let i = 0; i < bulletsCount; i++) {
+          const a = baseAngle + (i / bulletsCount) * Math.PI * 2;
+          enemyBullets.push({
+            x: boss.x,
+            y: boss.y,
+            vx: Math.cos(a) * speed,
+            vy: Math.sin(a) * speed,
+            radius: 7
+          });
+        }
+      }
+    }
+
+    // คณิตศาสตร์เช็กเส้นตรงตัดวงกลม (สำหรับ Hitbox ลำแสง)
+    function lineCircleIntersect(x1, y1, x2, y2, cx, cy, r) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      let t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const nearestX = x1 + t * dx;
+      const nearestY = y1 + t * dy;
+      return Math.hypot(cx - nearestX, cy - nearestY) <= r;
+    }
+
+    // อัปเดตลอจิกเกม
+    function update(dt) {
+      score += dt * 15; // คะแนนเพิ่มตามเวลาที่รอดชีวิต
+
+      if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 35);
+
+      // อัปเดตคูลดาวน์ผู้เล่น
+      if (player.shootTimer > 0) player.shootTimer -= dt;
+      if (player.dashTimer > 0) player.dashTimer -= dt;
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.ultTimer > 0) player.ultTimer -= dt;
+
+      // การเดินของผู้เล่น
+      let moveX = 0;
+      let moveY = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        player.x += (moveX / len) * player.speed * dt;
+        player.y += (moveY / len) * player.speed * dt;
+        player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+        player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+      }
+
+      if (mouse.down) shootNormal();
+
+      // การเคลื่อนที่และออกสกิลของบอส
+      boss.moveAngle += dt * (1.1 + boss.level * 0.15);
+      boss.x = 400 + Math.cos(boss.moveAngle) * 160;
+      boss.y = 135 + Math.sin(boss.moveAngle * 1.5) * 35;
+
+      boss.attackTimer -= dt;
+      if (boss.attackTimer <= 0) {
+        bossCastSkill();
+        boss.attackTimer = Math.max(0.85, 1.75 - boss.level * 0.12);
+      }
+
+      // อัปเดตกระสุนผู้เล่น
+      for (let i = playerBullets.length - 1; i >= 0; i--) {
+        const b = playerBullets[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        if (Math.hypot(b.x - boss.x, b.y - boss.y) <= b.radius + boss.radius) {
+          damageBoss(16);
+          playerBullets.splice(i, 1);
+          continue;
+        }
+
+        if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+          playerBullets.splice(i, 1);
+        }
+      }
+
+      // อัปเดตกระสุนบอส
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const b = enemyBullets[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        if (Math.hypot(b.x - player.x, b.y - player.y) <= b.radius + player.radius - 3) {
+          damagePlayer(15);
+          enemyBullets.splice(i, 1);
+          continue;
+        }
+
+        if (b.x < -20 || b.x > canvas.width + 20 || b.y < -20 || b.y > canvas.height + 20) {
+          enemyBullets.splice(i, 1);
+        }
+      }
+
+      // อัปเดตวงเตือนสกิลบอส
+      for (let i = warningZones.length - 1; i >= 0; i--) {
+        const z = warningZones[i];
+        z.timer += dt;
+        if (z.timer >= z.duration) {
+          // ระเบิด!
+          spawnParticles(z.x, z.y, '#fc8181', 18, 210);
+          screenShake = 6;
+          if (Math.hypot(player.x - z.x, player.y - z.y) <= z.radius + player.radius - 4) {
+            damagePlayer(22);
+          }
+          warningZones.splice(i, 1);
+        }
+      }
+
+      // อัปเดตเส้นเตือนลำแสงบอส
+      for (let i = warningLasers.length - 1; i >= 0; i--) {
+        const l = warningLasers[i];
+        l.timer += dt;
+        if (l.timer >= l.duration) {
+          activeBeams.push({
+            x1: l.x1,
+            y1: l.y1,
+            x2: l.x2,
+            y2: l.y2,
+            life: 0.25,
+            isPlayer: false
+          });
+          screenShake = 7;
+          if (lineCircleIntersect(l.x1, l.y1, l.x2, l.y2, player.x, player.y, player.radius + 8)) {
+            damagePlayer(25);
+          }
+          warningLasers.splice(i, 1);
+        }
+      }
+
+      // อัปเดตลำแสงที่ยิงออกไปแล้ว
+      for (let i = activeBeams.length - 1; i >= 0; i--) {
+        activeBeams[i].life -= dt;
+        if (activeBeams[i].life <= 0) activeBeams.splice(i, 1);
+      }
+
+      // อัปเดตอนุภาคและเงาพุ่งหลบ
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = dashTrails.length - 1; i >= 0; i--) {
+        dashTrails[i].life -= dt;
+        if (dashTrails[i].life <= 0) dashTrails.splice(i, 1);
+      }
+    }
+
+    // วาดภาพบน Canvas
+    function draw() {
+      ctx.save();
+      if (screenShake > 0) {
+        const sx = (Math.random() - 0.5) * screenShake;
+        const sy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      // พื้นหลังตาราง Cyber Grid
+      ctx.fillStyle = '#111625';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // วาดวงเตือนสกิลบอส
+      warningZones.forEach((z) => {
+        const progress = z.timer / z.duration;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(245, 101, 101, 0.15)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 101, 101, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // วงขยายด้านในบอกจังหวะระเบิด
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.radius * progress, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(245, 101, 101, 0.35)';
+        ctx.fill();
+      });
+
+      // วาดเส้นเตือนลำแสงบอส
+      warningLasers.forEach((l) => {
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        ctx.lineTo(l.x2, l.y2);
+        ctx.strokeStyle = 'rgba(245, 101, 101, 0.45)';
+        ctx.lineWidth = 18;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        ctx.lineTo(l.x2, l.y2);
+        ctx.strokeStyle = '#fc8181';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
+      // วาดลำแสงที่กำลังทำงาน
+      activeBeams.forEach((b) => {
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.strokeStyle = b.isPlayer ? 'rgba(0, 242, 254, 0.85)' : 'rgba(245, 101, 101, 0.9)';
+        ctx.lineWidth = b.isPlayer ? 22 : 20;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+      });
+
+      // วาดเงาพุ่งหลบ
+      dashTrails.forEach((t) => {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, player.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0, 242, 254, ${t.life * 1.5})`;
+        ctx.fill();
+      });
+
+      // วาดตัวละครผู้เล่น
+      ctx.save();
+      if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 20) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#00f2fe';
+      ctx.shadowColor = '#00f2fe';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+
+      // ทิศทางปืน/เล็งของผู้เล่น
+      const aimAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(player.x + Math.cos(aimAngle) * 22, player.y + Math.sin(aimAngle) * 22);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      // วาดบอส
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#e53e3e';
+      ctx.shadowColor = '#f56565';
+      ctx.shadowBlur = 20;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, boss.radius * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = '#1a202c';
+      ctx.fill();
+      ctx.restore();
+
+      // วาดกระสุนผู้เล่น
+      playerBullets.forEach((b) => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#90cdf4';
+        ctx.fill();
+      });
+
+      // วาดกระสุนบอส
+      enemyBullets.forEach((b) => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#f6ad55';
+        ctx.fill();
+        ctx.strokeStyle = '#c53030';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+
+      // วาดอนุภาค
+      particles.forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+
+      // วาดแถบสถานะ (HUD) ด้านบนและด้านล่าง
+      drawHUD();
+
+      ctx.restore();
+    }
+
+    function drawHUD() {
+      // แถบเลือดบอส (ด้านบนกลาง)
+      const bossBarW = 360;
+      const bossBarX = (canvas.width - bossBarW) / 2;
+      ctx.fillStyle = '#2d3748';
+      ctx.fillRect(bossBarX, 18, bossBarW, 14);
+      ctx.fillStyle = '#e53e3e';
+      ctx.fillRect(bossBarX, 18, bossBarW * Math.max(0, boss.hp / boss.maxHp), 14);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`บอสระดับ ${boss.level}  (${Math.ceil(boss.hp)} / ${boss.maxHp})`, canvas.width / 2, 48);
+
+      // คะแนน (มุมขวาบน)
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = '#f6e05e';
+      ctx.fillText(`คะแนน: ${Math.floor(score)}`, canvas.width - 20, 32);
+
+      // แถบเลือดผู้เล่นและคูลดาวน์สกิล (มุมซ้ายล่าง)
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#2d3748';
+      ctx.fillRect(20, canvas.height - 32, 180, 14);
+      ctx.fillStyle = '#48bb78';
+      ctx.fillRect(20, canvas.height - 32, 180 * Math.max(0, player.hp / player.maxHp), 14);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`HP: ${Math.ceil(player.hp)} / ${player.maxHp}`, 20, canvas.height - 38);
+
+      // สถานะคูลดาวน์สกิล
+      const dashText = player.dashTimer > 0 ? `พุ่งหลบ: ${player.dashTimer.toFixed(1)}วิ` : 'พุ่งหลบ [Space]: พร้อม!';
+      const ultText = player.ultTimer > 0 ? `ท่าไม้ตาย: ${player.ultTimer.toFixed(1)}วิ` : 'ท่าไม้ตาย [E]: พร้อม!';
+
+      ctx.fillStyle = player.dashTimer > 0 ? '#a0aec0' : '#00f2fe';
+      ctx.fillText(dashText, 220, canvas.height - 21);
+
+      ctx.fillStyle = player.ultTimer > 0 ? '#a0aec0' : '#f6e05e';
+      ctx.fillText(ultText, 380, canvas.height - 21);
+    }
+
+    // ลูปหลักของเกม
+    function gameLoop(timestamp) {
+      if (!isRunning) return;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // วาดฉากเริ่มต้นไว้ก่อนกดเริ่ม
+    draw();
+  </script>
+</body>
+</html>
